@@ -1,4 +1,4 @@
-# Trace
+# noqeri-log
 
 Canonical Noqeri ecosystem package for **Logging and tracing**.
 

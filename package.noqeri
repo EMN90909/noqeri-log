@@ -1,5 +1,5 @@
 package {
-    name: "noqeri/trace"
+    name: "noqeri/log"
     version: "1.1.0"
     edition: "2026"
     entry: "src/log.noqeri"
