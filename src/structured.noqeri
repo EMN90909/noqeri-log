@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+module noqeri.log.structured
+
+// Strict UTF-8 validation keeps the structured output valid JSON.
+function logUtfWidth(data: []u8, i: usize): usize {
+    let c: u8 = data[i]
+    if c < 128 as u8 { return 1 as usize }
+    let n: usize = 0 as usize
+    if c >= 194 as u8 && c <= 223 as u8 { n = 2 as usize }
+    else if c >= 224 as u8 && c <= 239 as u8 { n = 3 as usize }
+    else if c >= 240 as u8 && c <= 244 as u8 { n = 4 as usize }
+    else { return 0 as usize }
+    if n > len(data) - i { return 0 as usize }
+    let second: u8 = data[i + 1 as usize]
+    if c == 224 as u8 && second < 160 as u8 || c == 237 as u8 && second > 159 as u8 || c == 240 as u8 && second < 144 as u8 || c == 244 as u8 && second > 143 as u8 { return 0 as usize }
+    let j: usize = 1 as usize
+    while j < n {
+        if data[i+j] < 128 as u8 || data[i+j] > 191 as u8 { return 0 as usize }
+        j = j + 1 as usize
+    }
+    return n
+}
+function logEscapedSize(data: []u8): isize {
+    if len(data) > 1048576 as usize { return -1 as isize }
+    let i: usize = 0 as usize
+    let n: usize = 0 as usize
+    while i < len(data) {
+        let c: u8 = data[i]
+        if c < 32 as u8 { n = n + 6 as usize i = i + 1 as usize }
+        else if c == 34 as u8 || c == 92 as u8 { n = n + 2 as usize i = i + 1 as usize }
+        else {
+            let w: usize = logUtfWidth(data, i)
+            if w == 0 as usize { return -1 as isize }
+            n = n + w i = i + w
+        }
+    }
+    return n as isize
+}
+function logHex(n: u8): u8 { if n < 10 as u8 { return n + 48 as u8 } return n + 87 as u8 }
+function logEscapedWrite(data: []u8, dst: []u8, start: usize): usize {
+    let pos: usize = start
+    let i: usize = 0 as usize
+    while i < len(data) {
+        let c: u8 = data[i]
+        if c < 32 as u8 {
+            dst[pos] = 92 as u8 dst[pos + 1 as usize] = 117 as u8
+            dst[pos + 2 as usize] = 48 as u8 dst[pos + 3 as usize] = 48 as u8
+            dst[pos + 4 as usize] = logHex(c / 16 as u8) dst[pos + 5 as usize] = logHex(c % 16 as u8)
+            pos = pos + 6 as usize
+        } else if c == 34 as u8 || c == 92 as u8 {
+            dst[pos] = 92 as u8 dst[pos + 1 as usize] = c pos = pos + 2 as usize
+        } else { dst[pos] = c pos = pos + 1 as usize }
+        i = i + 1 as usize
+    }
+    return pos
+}
+// Formats one NDJSON event; 0 means filtered, -1 invalid, -2 insufficient space.
+// On failure or filtering the destination remains unchanged. No allocation.
+export function logFormatJson(threshold: int, level: int, timestampMs: i64, component: []u8, message: []u8, dst: []u8): isize {
+    if threshold < 0 || threshold > 4 || level < 0 || level > 4 || timestampMs < 0 as i64 { return -1 as isize }
+    if level < threshold { return 0 as isize }
+    let a: isize = logEscapedSize(component)
+    let b: isize = logEscapedSize(message)
+    if a < 0 as isize || b < 0 as isize { return -1 as isize }
+    let digits: [u8; 20]
+    let v: u64 = timestampMs as u64
+    let n: usize = 0 as usize
+    while true {
+        digits[n] = ((v % 10 as u64) + 48 as u64) as u8
+        n = n + 1 as usize
+        v = v / 10 as u64
+        if v == 0 as u64 { break }
+    }
+    let needed: usize = 56 as usize + n + a as usize + b as usize
+    if needed > len(dst) { return -2 as isize }
+    let pos: usize = 0 as usize
+    dst[pos] = 123 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 116 as u8 pos = pos + 1 as usize
+    dst[pos] = 105 as u8 pos = pos + 1 as usize
+    dst[pos] = 109 as u8 pos = pos + 1 as usize
+    dst[pos] = 101 as u8 pos = pos + 1 as usize
+    dst[pos] = 115 as u8 pos = pos + 1 as usize
+    dst[pos] = 116 as u8 pos = pos + 1 as usize
+    dst[pos] = 97 as u8 pos = pos + 1 as usize
+    dst[pos] = 109 as u8 pos = pos + 1 as usize
+    dst[pos] = 112 as u8 pos = pos + 1 as usize
+    dst[pos] = 95 as u8 pos = pos + 1 as usize
+    dst[pos] = 109 as u8 pos = pos + 1 as usize
+    dst[pos] = 115 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 58 as u8 pos = pos + 1 as usize
+    let j: usize = n
+    while j > 0 as usize { j = j - 1 as usize dst[pos] = digits[j] pos = pos + 1 as usize }
+    dst[pos] = 44 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 108 as u8 pos = pos + 1 as usize
+    dst[pos] = 101 as u8 pos = pos + 1 as usize
+    dst[pos] = 118 as u8 pos = pos + 1 as usize
+    dst[pos] = 101 as u8 pos = pos + 1 as usize
+    dst[pos] = 108 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 58 as u8 pos = pos + 1 as usize
+    dst[pos] = (48 + level) as u8 pos = pos + 1 as usize
+    dst[pos] = 44 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 99 as u8 pos = pos + 1 as usize
+    dst[pos] = 111 as u8 pos = pos + 1 as usize
+    dst[pos] = 109 as u8 pos = pos + 1 as usize
+    dst[pos] = 112 as u8 pos = pos + 1 as usize
+    dst[pos] = 111 as u8 pos = pos + 1 as usize
+    dst[pos] = 110 as u8 pos = pos + 1 as usize
+    dst[pos] = 101 as u8 pos = pos + 1 as usize
+    dst[pos] = 110 as u8 pos = pos + 1 as usize
+    dst[pos] = 116 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 58 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    pos = logEscapedWrite(component, dst, pos)
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 44 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 109 as u8 pos = pos + 1 as usize
+    dst[pos] = 101 as u8 pos = pos + 1 as usize
+    dst[pos] = 115 as u8 pos = pos + 1 as usize
+    dst[pos] = 115 as u8 pos = pos + 1 as usize
+    dst[pos] = 97 as u8 pos = pos + 1 as usize
+    dst[pos] = 103 as u8 pos = pos + 1 as usize
+    dst[pos] = 101 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 58 as u8 pos = pos + 1 as usize
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    pos = logEscapedWrite(message, dst, pos)
+    dst[pos] = 34 as u8 pos = pos + 1 as usize
+    dst[pos] = 125 as u8 pos = pos + 1 as usize
+    dst[pos] = 10 as u8 pos = pos + 1 as usize
+    return pos as isize
+}
