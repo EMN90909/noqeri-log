@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+module noqeri.log.provider
+@abi("C") extern function nq_log_sink_open(mode: i32, path: string): u64
+@abi("C") extern function nq_log_sink_close(handle: u64): i32
+@abi("C") extern function nq_log_sink_write(handle: u64, data: *u8, n: usize, flush: i32): isize
+// A handle is exclusively owned; synchronize closing against writers.
+export function logSinkOpen(mode: i32, path: string): u64 { return nq_log_sink_open(mode, path) }
+export function logSinkClose(handle: u64): bool { return nq_log_sink_close(handle) == 0 as i32 }
+export function logSinkWrite(handle: u64, data: *u8, n: usize, flush: bool): isize {
+    let flag: i32 = 0 as i32
+    if flush { flag = 1 as i32 }
+    return nq_log_sink_write(handle, data, n, flag)
+}
