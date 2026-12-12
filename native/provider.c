@@ -21,10 +21,18 @@ intptr_t nq_log_sink_write(uint64_t h,void *data,size_t n,int32_t flush){
     const unsigned char *p=data;
     if(p[n-1]!='\n'||memchr(p,'\n',n-1)||memchr(p,'\r',n-1))return -1;
     FILE *f=(FILE*)(uintptr_t)h;
+    #if defined(_WIN32)
+    _lock_file(f);
+    #else
     flockfile(f);
+    #endif
     size_t written=fwrite(data,1,n,f);
     int ok=written==n&&!ferror(f);
     if(flush&&fflush(f)!=0)ok=0;
+    #if defined(_WIN32)
+    _unlock_file(f);
+    #else
     funlockfile(f);
+    #endif
     return ok?(intptr_t)n:-2;
 }
