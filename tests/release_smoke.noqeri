@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+import "../src/log.noqeri"
+
+function require(ok: bool): void { if !ok { print("NOQERI_TEST_FAILURE") } }
+
+require(logLevelValid(0) && logLevelValid(4))
+require(!logLevelValid(-1) && !logLevelValid(5))
+require(logShouldEmit(2, 2) && logShouldEmit(2, 4))
+require(!logShouldEmit(2, 1) && !logShouldEmit(-1, 4))
+let cfg: TraceConfig
+let msg: [u8; 1]
+msg[0 as usize] = 65 as u8
+require(traceConfigInit(&cfg, 2))
+require(traceShouldEmit(&cfg, 3, slice(&msg[0 as usize], 1 as usize)))
+cfg.enabled = false
+require(!traceShouldEmit(&cfg, 4, slice(&msg[0 as usize], 1 as usize)))
+require(traceLevelName(5) == -1)
+print("noqeri-log package tests: OK")
