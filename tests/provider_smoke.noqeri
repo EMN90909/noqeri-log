@@ -1,0 +1,23 @@
+import "../src/structured.noqeri"
+import "../src/provider.noqeri"
+function require(ok: bool): void { if !ok { print("NOQERI_TEST_FAILURE") } }
+let component: [u8; 3] = [97 as u8, 112 as u8, 105 as u8]
+let message: [u8; 5] = [34 as u8, 10 as u8, 92 as u8, 195 as u8, 169 as u8]
+let out: [u8; 256]
+let comp: []u8 = slice(&component[0 as usize], 3 as usize)
+let msg: []u8 = slice(&message[0 as usize], 5 as usize)
+let dst: []u8 = slice(&out[0 as usize], 256 as usize)
+out[0 as usize] = 99 as u8
+require(logFormatJson(3, 2, 123 as i64, comp, msg, dst) == 0 as isize)
+require(out[0 as usize] == 99 as u8)
+require(logFormatJson(1, 2, 123 as i64, comp, msg, slice(&out[0 as usize], 3 as usize)) == -2 as isize)
+require(out[0 as usize] == 99 as u8)
+let n: isize = logFormatJson(1, 2, 123 as i64, comp, msg, dst)
+require(n > 0 as isize)
+let sink: u64 = logSinkOpen(2 as i32, ".noqeri-log-test.ndjson")
+require(sink != 0 as u64)
+if sink != 0 as u64 && n > 0 as isize {
+    require(logSinkWrite(sink, &out[0 as usize], n as usize, true) == n)
+    require(logSinkClose(sink))
+}
+print("provider tests: OK")
